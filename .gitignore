@@ -1,0 +1,32 @@
+# Compiled artifacts & Maven output
+target/
+*.jar
+*.war
+*.ear
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs & runtime files
+*.log
+logs/
+
+# Environment & secrets (NEVER commit Cloudflare tunnel credentials)
+.env
+.env.*
+!.env.example
+deploy/cloudflare/*.json
+deploy/cloudflare/cert.pem
+deploy/cloudflare/config.yml
+!deploy/cloudflare/config.yml.template

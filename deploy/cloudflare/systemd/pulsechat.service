@@ -1,0 +1,27 @@
+[Unit]
+Description=PulseChat Real-Time WebSocket Messaging Engine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pulsechat
+Group=pulsechat
+WorkingDirectory=/opt/pulsechat
+# Bind strictly to loopback so port 8080 is unreachable from the public internet
+Environment="PORT=8080"
+Environment="BIND_ADDRESS=127.0.0.1"
+Environment="PULSECHAT_ALLOWED_ORIGINS=https://pulsechat.yourdomain.com"
+ExecStart=/usr/bin/java -Xms128m -Xmx512m -XX:+UseG1GC -jar /opt/pulsechat/pulsechat.jar
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=5
+
+# Basic systemd hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

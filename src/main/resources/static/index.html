@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PulseChat — Real-Time WebSocket Messaging Engine</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%2306b6d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M5 16h5l3-7 4 14 3-7h7' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <!-- Ambient subtle background glow -->
+    <div class="ambient-bg" aria-hidden="true">
+        <div class="ambient-orb orb-1"></div>
+        <div class="ambient-orb orb-2"></div>
+    </div>
+
+    <!-- Main 3-Column Application Shell -->
+    <div id="appShell" class="app-shell">
+        <!-- Mobile backdrop -->
+        <div id="mobileBackdrop" class="mobile-backdrop hidden"></div>
+
+        <!-- LEFT RAIL: Brand, Connection Pill, Rooms, Profile -->
+        <aside id="leftSidebar" class="sidebar left-sidebar">
+            <div class="brand-header">
+                <div class="brand-logo">
+                    <div class="logo-mark">
+                        <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">
+                            <path d="M4 16h5.5l3-8 4.5 16 3-8H28" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                    <div class="brand-text">
+                        <span class="brand-name">PulseChat</span>
+                        <span class="brand-sub">STOMP · In-Memory</span>
+                    </div>
+                </div>
+                <button id="closeLeftBtn" class="icon-btn mobile-only" title="Close channels" aria-label="Close channels">
+                    <svg viewBox="0 0 24 24" width="18" height="18"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                </button>
+            </div>
+
+            <!-- Live Connection Badge -->
+            <div id="connectionBanner" class="connection-pill state-disconnected" title="WebSocket connection status">
+                <span class="status-dot"></span>
+                <span id="connectionLabel" class="connection-text">Disconnected</span>
+                <span id="protocolChip" class="protocol-chip">WS</span>
+            </div>
+
+            <!-- Channels Section -->
+            <div class="sidebar-section">
+                <div class="section-heading">
+                    <span>CHANNELS</span>
+                    <button id="openNewRoomBtn" class="section-action-btn" title="Create ephemeral room" aria-label="Create new room">
+                        <svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+                        <span>New</span>
+                    </button>
+                </div>
+                <nav id="roomList" class="room-list" aria-label="Chat rooms"></nav>
+            </div>
+
+            <!-- Quick Engine Info Card -->
+            <div class="engine-mini-card">
+                <div class="engine-mini-row">
+                    <span>Broker</span>
+                    <strong class="mono">In-Memory</strong>
+                </div>
+                <div class="engine-mini-row">
+                    <span>DB I/O</span>
+                    <strong class="mono text-emerald">0 ops/sec</strong>
+                </div>
+                <div class="engine-mini-row">
+                    <span>Dispatch (avg)</span>
+                    <strong id="miniAvgLatency" class="mono text-cyan">—</strong>
+                </div>
+                <div class="engine-mini-row">
+                    <span>Sessions</span>
+                    <strong id="miniActiveSessions" class="mono">0</strong>
+                </div>
+            </div>
+
+            <!-- Active User Profile Footer -->
+            <div class="profile-card">
+                <div id="profileAvatar" class="avatar avatar-md" style="background: #6366f1;">A</div>
+                <div class="profile-meta">
+                    <div id="profileName" class="profile-name">Guest</div>
+                    <div id="profileTransport" class="profile-sub mono">Native WS</div>
+                </div>
+                <div class="profile-actions">
+                    <button id="renameBtn" class="icon-btn-sm" title="Rename display name" aria-label="Rename">
+                        <svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <button id="toggleConnectBtn" class="icon-btn-sm" title="Disconnect / Reconnect" aria-label="Toggle connection">
+                        <svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- CENTER STAGE: Chat Workspace -->
+        <main class="chat-stage">
+            <header class="chat-header">
+                <div class="chat-header-left">
+                    <button id="openLeftBtn" class="icon-btn mobile-only" title="Open channels" aria-label="Open channels">
+                        <svg viewBox="0 0 24 24" width="19" height="19"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </button>
+                    <div class="room-title-wrap">
+                        <div class="room-title-row">
+                            <span class="room-hash">#</span>
+                            <h1 id="currentRoomName" class="room-title">general</h1>
+                            <span id="currentRoomSubscribers" class="sub-pill">0 online</span>
+                        </div>
+                        <p id="currentRoomDesc" class="room-desc">Open full-duplex broadcast lobby for all connected sessions</p>
+                    </div>
+                </div>
+
+                <div class="chat-header-right">
+                    <div class="search-box">
+                        <svg viewBox="0 0 24 24" width="14" height="14" class="search-icon"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                        <input id="messageSearchInput" type="text" placeholder="Search room..." aria-label="Search messages in current room">
+                    </div>
+
+                    <button id="newTabHintBtn" class="header-chip-btn" title="Open another browser tab to test real-time broadcast">
+                        <svg viewBox="0 0 24 24" width="14" height="14"><rect x="3" y="3" width="14" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 21h12a2 2 0 0 0 2-2V7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                        <span class="hide-sm">Test Tab</span>
+                    </button>
+
+                    <button id="themeToggleBtn" class="icon-btn" title="Toggle light / dark theme" aria-label="Toggle theme">
+                        <svg id="themeIconSun" viewBox="0 0 24 24" width="17" height="17"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </button>
+
+                    <button id="toggleInspectorBtn" class="icon-btn active" title="Toggle live inspector panel" aria-label="Toggle inspector">
+                        <svg viewBox="0 0 24 24" width="17" height="17"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 4v16" stroke="currentColor" stroke-width="2"/></svg>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Scrollable Message Stream -->
+            <section id="messageViewport" class="message-viewport" aria-live="polite">
+                <div id="messageList" class="message-list"></div>
+                <button id="jumpBottomBtn" class="jump-bottom-btn hidden" title="Scroll to latest message">
+                    <span>Latest messages</span>
+                    <svg viewBox="0 0 24 24" width="14" height="14"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+            </section>
+
+            <!-- Typing Indicator Strip -->
+            <div id="typingBar" class="typing-bar" aria-live="polite">
+                <span id="typingDots" class="typing-dots hidden"><span></span><span></span><span></span></span>
+                <span id="typingText" class="typing-text"></span>
+            </div>
+
+            <!-- Composer Area -->
+            <footer class="composer-wrap">
+                <div id="replyBanner" class="reply-banner hidden">
+                    <div class="reply-banner-content">
+                        <span class="reply-banner-label">Replying to <strong id="replyBannerSender"></strong></span>
+                        <span id="replyBannerPreview" class="reply-banner-preview"></span>
+                    </div>
+                    <button id="cancelReplyBtn" class="icon-btn-sm" title="Cancel reply" aria-label="Cancel reply">
+                        <svg viewBox="0 0 24 24" width="14" height="14"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </button>
+                </div>
+
+                <!-- Floating Quick Emoji Popover -->
+                <div id="emojiPopover" class="emoji-popover hidden" role="dialog" aria-label="Insert emoji"></div>
+
+                <form id="composerForm" class="composer-box" autocomplete="off">
+                    <button id="emojiBtn" type="button" class="icon-btn" title="Insert emoji" aria-label="Insert emoji">
+                        <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </button>
+
+                    <textarea id="messageInput"
+                              rows="1"
+                              maxlength="2000"
+                              placeholder="Message #general — Enter to broadcast, Shift+Enter for new line"
+                              aria-label="Message input"></textarea>
+
+                    <button id="sendBtn" type="submit" class="send-btn" title="Broadcast message">
+                        <svg viewBox="0 0 24 24" width="17" height="17"><path d="m22 2-7 20-4-9-9-4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M22 2 11 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </button>
+                </form>
+
+                <div class="composer-meta">
+                    <span id="lastDispatchMeta" class="mono">Ready — low-latency STOMP pub/sub channel</span>
+                    <span id="charCounter" class="mono">0 / 2000</span>
+                </div>
+            </footer>
+        </main>
+
+        <!-- RIGHT RAIL: Presence / Engine Telemetry / STOMP Frame Log -->
+        <aside id="rightInspector" class="sidebar right-inspector">
+            <div class="inspector-tabs" role="tablist">
+                <button class="inspector-tab active" data-tab="presence" role="tab" aria-selected="true">
+                    Presence <span id="presenceTabCount" class="tab-badge">0</span>
+                </button>
+                <button class="inspector-tab" data-tab="telemetry" role="tab" aria-selected="false">
+                    Telemetry
+                </button>
+                <button class="inspector-tab" data-tab="frames" role="tab" aria-selected="false">
+                    Frames
+                </button>
+                <button id="closeRightBtn" class="icon-btn mobile-only" title="Close inspector" aria-label="Close inspector">
+                    <svg viewBox="0 0 24 24" width="16" height="16"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                </button>
+            </div>
+
+            <!-- TAB 1: Presence Roster -->
+            <div id="tab-presence" class="inspector-panel active" role="tabpanel">
+                <div class="panel-section">
+                    <div class="section-heading">
+                        <span>IN #<span id="presenceRoomLabel">general</span></span>
+                        <span id="presenceRoomCount" class="mono">0</span>
+                    </div>
+                    <div id="presenceList" class="presence-list"></div>
+                </div>
+
+                <div class="panel-section">
+                    <div class="section-heading"><span>TRANSPORT & EDGE</span></div>
+                    <div class="edge-card">
+                        <div class="edge-row">
+                            <span>Client Transport</span>
+                            <strong id="edgeTransport" class="mono">Native WS</strong>
+                        </div>
+                        <div class="edge-row">
+                            <span>Upgrade Protocol</span>
+                            <strong id="edgeProtocol" class="mono">WS</strong>
+                        </div>
+                        <div class="edge-row">
+                            <span>Cloudflare Edge</span>
+                            <strong id="edgeCfStatus" class="mono">Direct Local</strong>
+                        </div>
+                        <div class="edge-row">
+                            <span>Endpoint</span>
+                            <strong id="edgeEndpoint" class="mono">/ws</strong>
+                        </div>
+                        <div class="edge-row">
+                            <span>Session ID</span>
+                            <strong id="edgeSessionId" class="mono">—</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: Live Engine Telemetry -->
+            <div id="tab-telemetry" class="inspector-panel" role="tabpanel">
+                <div class="latency-hero">
+                    <div class="hero-label">IN-MEMORY BROKER DISPATCH</div>
+                    <div class="hero-value">
+                        <span id="metricAvgMicros">0</span><small>µs</small>
+                    </div>
+                    <div id="metricSubMsBadge" class="hero-pill">Sub-millisecond avg latency</div>
+                    <div class="latency-grid">
+                        <div><span>p50</span><strong id="metricP50" class="mono">—</strong></div>
+                        <div><span>p95</span><strong id="metricP95" class="mono">—</strong></div>
+                        <div><span>p99</span><strong id="metricP99" class="mono">—</strong></div>
+                        <div><span>min</span><strong id="metricMin" class="mono">—</strong></div>
+                        <div><span>max</span><strong id="metricMax" class="mono">—</strong></div>
+                        <div><span>samples</span><strong id="metricSamples" class="mono">0</strong></div>
+                    </div>
+                </div>
+
+                <!-- Live SVG Sparkline -->
+                <div class="sparkline-card">
+                    <div class="sparkline-head">
+                        <span>Dispatch Latency Trend (µs)</span>
+                        <span id="sparklineLatest" class="mono text-cyan">—</span>
+                    </div>
+                    <svg id="latencySparkline" viewBox="0 0 260 64" class="sparkline-svg" preserveAspectRatio="none">
+                        <defs>
+                            <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.35"/>
+                                <stop offset="100%" stop-color="#06b6d4" stop-opacity="0"/>
+                            </linearGradient>
+                        </defs>
+                        <path id="sparkArea" d="" fill="url(#sparkGrad)"/>
+                        <path id="sparkLine" d="" fill="none" stroke="#06b6d4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+                    </svg>
+                </div>
+
+                <!-- Counters Grid -->
+                <div class="kpi-grid">
+                    <div class="kpi-card"><span>Active / Peak</span><strong id="metricSessions" class="mono">0 / 0</strong></div>
+                    <div class="kpi-card"><span>Total Broadcasts</span><strong id="metricMessages" class="mono">0</strong></div>
+                    <div class="kpi-card"><span>Throughput</span><strong id="metricRate" class="mono">0.0/s</strong></div>
+                    <div class="kpi-card"><span>Uptime</span><strong id="metricUptime" class="mono">0s</strong></div>
+                    <div class="kpi-card"><span>Connects</span><strong id="metricConnects" class="mono">0</strong></div>
+                    <div class="kpi-card"><span>Disconnects</span><strong id="metricDisconnects" class="mono">0</strong></div>
+                </div>
+
+                <!-- JVM Heap Bar -->
+                <div class="heap-card">
+                    <div class="sparkline-head">
+                        <span>JVM Heap Utilization</span>
+                        <span id="metricHeapText" class="mono">—</span>
+                    </div>
+                    <div class="heap-bar-track">
+                        <div id="metricHeapBar" class="heap-bar-fill" style="width: 12%;"></div>
+                    </div>
+                </div>
+
+                <!-- Interactive Latency Probe -->
+                <div class="probe-card">
+                    <div class="probe-head">
+                        <div>
+                            <div class="probe-title">Live Latency Probe</div>
+                            <div class="probe-sub">Sends 20 STOMP pings to <code>/app/ping</code></div>
+                        </div>
+                        <button id="runProbeBtn" class="probe-btn">Run Probe</button>
+                    </div>
+                    <div id="probeResults" class="probe-results hidden">
+                        <div class="probe-row"><span>Server dispatch avg</span><strong id="probeServerAvg" class="mono text-emerald">—</strong></div>
+                        <div class="probe-row"><span>WebSocket RTT avg</span><strong id="probeRttAvg" class="mono text-cyan">—</strong></div>
+                        <div class="probe-row"><span>RTT min / max</span><strong id="probeRttRange" class="mono">—</strong></div>
+                        <div class="probe-row"><span>Pongs received</span><strong id="probeCount" class="mono">—</strong></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: STOMP Protocol Frame Log -->
+            <div id="tab-frames" class="inspector-panel" role="tabpanel">
+                <div class="frames-toolbar">
+                    <span class="mono muted">Live STOMP Frame Wire Log</span>
+                    <button id="clearFramesBtn" class="text-btn">Clear</button>
+                </div>
+                <div id="frameLog" class="frame-log"></div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- ONBOARDING / JOIN MODAL -->
+    <div id="joinModal" class="modal-backdrop">
+        <div class="modal-card join-card" role="dialog" aria-modal="true" aria-labelledby="joinTitle">
+            <div class="join-glow" aria-hidden="true"></div>
+            <div class="join-brand">
+                <div class="logo-mark logo-mark-lg">
+                    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+                        <path d="M4 16h5.5l3-8 4.5 16 3-8H28" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+                <div>
+                    <h2 id="joinTitle">Welcome to PulseChat</h2>
+                    <p>Real-Time Full-Duplex WebSocket Messaging Engine</p>
+                </div>
+            </div>
+
+            <div class="join-badges">
+                <span>Spring Boot</span>
+                <span>STOMP / SockJS</span>
+                <span>Zero DB I/O</span>
+                <span>Cloudflare WSS Ready</span>
+            </div>
+
+            <form id="joinForm" class="join-form">
+                <div class="form-group">
+                    <label for="displayNameInput">Display name</label>
+                    <div class="input-with-btn">
+                        <input id="displayNameInput" type="text" maxlength="24" placeholder="e.g. Anurag" required autocomplete="off">
+                        <button id="randomNameBtn" type="button" class="secondary-btn-sm" title="Generate random handle">Shuffle</button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Avatar color</label>
+                    <div id="colorPicker" class="color-picker"></div>
+                </div>
+
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label for="initialRoomSelect">Starting channel</label>
+                        <select id="initialRoomSelect">
+                            <option value="general">#general</option>
+                            <option value="engineering">#engineering</option>
+                            <option value="devops">#devops</option>
+                            <option value="random">#random</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="transportSelect">Transport mode</label>
+                        <select id="transportSelect">
+                            <option value="native">Native WebSocket (Lowest Latency)</option>
+                            <option value="sockjs">SockJS Fallback (HTTP/WS)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button type="submit" class="primary-btn full-width">
+                    <span>Enter PulseChat</span>
+                    <svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- CREATE CUSTOM ROOM MODAL -->
+    <div id="newRoomModal" class="modal-backdrop hidden">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="newRoomTitle">
+            <div class="modal-head">
+                <h3 id="newRoomTitle">Create Ephemeral Channel</h3>
+                <button id="closeNewRoomModal" class="icon-btn-sm" aria-label="Close">
+                    <svg viewBox="0 0 24 24" width="15" height="15"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                </button>
+            </div>
+            <p class="modal-sub">Creates a live in-memory pub/sub topic at <code>/topic/rooms/&lt;name&gt;</code> shared immediately with all connected tabs.</p>
+            <form id="newRoomForm" class="join-form">
+                <div class="form-group">
+                    <label for="newRoomNameInput">Channel name</label>
+                    <input id="newRoomNameInput" type="text" maxlength="28" placeholder="e.g. latency-lab" required autocomplete="off">
+                </div>
+                <div class="form-group">
+                    <label for="newRoomDescInput">Topic description (optional)</label>
+                    <input id="newRoomDescInput" type="text" maxlength="120" placeholder="What is this channel for?" autocomplete="off">
+                </div>
+                <div id="newRoomError" class="form-error hidden"></div>
+                <div class="modal-actions">
+                    <button type="button" id="cancelNewRoomBtn" class="secondary-btn">Cancel</button>
+                    <button type="submit" class="primary-btn">Create Channel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- RENAME MODAL -->
+    <div id="renameModal" class="modal-backdrop hidden">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="renameTitle">
+            <div class="modal-head">
+                <h3 id="renameTitle">Update Display Name</h3>
+                <button id="closeRenameModal" class="icon-btn-sm" aria-label="Close">
+                    <svg viewBox="0 0 24 24" width="15" height="15"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                </button>
+            </div>
+            <form id="renameForm" class="join-form">
+                <div class="form-group">
+                    <label for="renameInput">New display name</label>
+                    <input id="renameInput" type="text" maxlength="24" required autocomplete="off">
+                </div>
+                <div class="modal-actions">
+                    <button type="button" id="cancelRenameBtn" class="secondary-btn">Cancel</button>
+                    <button type="submit" class="primary-btn">Save Name</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+    <!-- Bundled self-hosted STOMP + SockJS libraries (no external CDN dependency) -->
+    <script src="/vendor/sockjs.min.js"></script>
+    <script src="/vendor/stomp.umd.min.js"></script>
+
+    <!-- Modular Application Scripts -->
+    <script type="module" src="/js/app.js"></script>
+</body>
+</html>

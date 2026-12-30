@@ -1,0 +1,20 @@
+# Cloudflare Tunnel configuration template for PulseChat
+# Copy to ~/.cloudflared/config.yml and replace placeholders.
+# IMPORTANT: Keep credentials-file out of Git.
+
+tunnel: <YOUR-TUNNEL-UUID>
+credentials-file: /etc/cloudflared/<YOUR-TUNNEL-UUID>.json
+
+ingress:
+  # Routes public HTTPS/WSS traffic through Cloudflare Edge directly to localhost:8080.
+  # No inbound firewall port 80, 443, or 8080 needs to be opened on AWS EC2 / Linux host!
+  - hostname: pulsechat.yourdomain.com
+    service: http://127.0.0.1:8080
+    originRequest:
+      noTLSVerify: false
+      connectTimeout: 10s
+      keepAliveTimeout: 90s
+      # Cloudflare automatically upgrades WebSocket connections over TLS (WSS)
+
+  # Catch-all rule required by cloudflared
+  - service: http_status:404
